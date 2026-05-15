@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Не открывай</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <canvas id="fog"></canvas>
+
+  <div id="vignette"></div>
+  <div id="flicker-overlay"></div>
+  <div id="blood-drips"></div>
+
+  <div id="eyes-container"></div>
+
+  <main id="main">
+    <div id="candle-left" class="candle">
+      <div class="flame"></div>
+      <div class="wax"></div>
+    </div>
+    <div id="candle-right" class="candle">
+      <div class="flame"></div>
+      <div class="wax"></div>
+    </div>
+
+    <h1 id="title">НЕ ОТКРЫВАЙ</h1>
+    <p id="subtitle">Ты уже здесь. Значит, слишком поздно.</p>
+
+    <div id="typewriter-box">
+      <p id="typewriter"></p>
+    </div>
+
+    <button id="door-btn" class="hidden">Открыть дверь</button>
+  </main>
+
+  <div id="screamer" class="hidden">
+    <div id="screamer-face">
+      <div class="eye-socket left-socket"><div class="eye-ball"></div></div>
+      <div class="eye-socket right-socket"><div class="eye-ball"></div></div>
+      <div class="nose-hole"></div>
+      <div class="mouth">
+        <div class="teeth">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="whispers-layer"></div>
+
+  <div id="cursor-dot"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>

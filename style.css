@@ -1,0 +1,427 @@
+@import url('https://fonts.googleapis.com/css2?family=Creepster&family=IM+Fell+English:ital@0;1&display=swap');
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --red: #8b0000;
+  --dark-red: #4a0000;
+  --fog: rgba(20, 10, 10, 0.6);
+  --candle: rgba(255, 140, 30, 0.15);
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  cursor: none;
+}
+
+/* ─── Custom cursor ─── */
+#cursor-dot {
+  position: fixed;
+  width: 14px;
+  height: 14px;
+  background: var(--red);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9999;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 8px 2px #ff000066;
+  transition: transform 0.08s ease;
+}
+
+body:has(#screamer:not(.hidden)) #cursor-dot {
+  opacity: 0;
+}
+
+/* ─── Fog canvas ─── */
+#fog {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ─── Vignette ─── */
+#vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(ellipse at center,
+    transparent 30%,
+    rgba(0,0,0,0.7) 70%,
+    rgba(0,0,0,0.97) 100%
+  );
+  pointer-events: none;
+}
+
+/* ─── Flicker overlay ─── */
+#flicker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.05s;
+}
+
+/* ─── Blood drips ─── */
+#blood-drips {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 60px;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.drip {
+  width: 6px;
+  background: linear-gradient(to bottom, var(--red), var(--dark-red));
+  border-radius: 0 0 50% 50%;
+  opacity: 0;
+  animation: drip-fall var(--dur, 3s) var(--delay, 0s) ease-in infinite;
+  flex-shrink: 0;
+}
+
+@keyframes drip-fall {
+  0%   { opacity: 0; height: 0; }
+  10%  { opacity: 0.9; }
+  80%  { opacity: 0.7; height: var(--h, 40px); }
+  100% { opacity: 0; height: var(--h, 40px); }
+}
+
+/* ─── Eyes ─── */
+#eyes-container {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.eye-pair {
+  position: absolute;
+  display: flex;
+  gap: 14px;
+  opacity: 0;
+  animation: eye-appear 6s ease-in-out forwards;
+}
+
+@keyframes eye-appear {
+  0%   { opacity: 0; }
+  20%  { opacity: 0.6; }
+  80%  { opacity: 0.5; }
+  100% { opacity: 0; }
+}
+
+.eye-orb {
+  width: 18px;
+  height: 10px;
+  background: radial-gradient(ellipse at 40% 40%, #ffdd00, #ff6600, #aa2200);
+  border-radius: 50%;
+  box-shadow: 0 0 10px 4px #ff440055, 0 0 20px 8px #ff220022;
+  animation: eye-blink 4s ease-in-out infinite;
+}
+
+@keyframes eye-blink {
+  0%, 94%, 100% { transform: scaleY(1); }
+  96%            { transform: scaleY(0.05); }
+}
+
+/* ─── Main layout ─── */
+#main {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 40px;
+}
+
+/* ─── Candles ─── */
+.candle {
+  position: fixed;
+  bottom: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#candle-left  { left: 80px; }
+#candle-right { right: 80px; }
+
+.wax {
+  width: 16px;
+  height: 70px;
+  background: linear-gradient(to bottom, #e8dcc8, #c8b898);
+  border-radius: 3px 3px 6px 6px;
+}
+
+.flame {
+  width: 14px;
+  height: 26px;
+  background: radial-gradient(ellipse at 50% 70%, #fff 0%, #ffdd33 30%, #ff8800 60%, transparent 100%);
+  border-radius: 50% 50% 30% 30% / 60% 60% 40% 40%;
+  position: relative;
+  bottom: -2px;
+  filter: blur(0.5px);
+  animation: flicker 1.6s ease-in-out infinite alternate;
+  transform-origin: bottom center;
+}
+
+@keyframes flicker {
+  0%   { transform: scaleX(1)   scaleY(1)    rotate(-1deg); opacity: 1; }
+  25%  { transform: scaleX(0.9) scaleY(1.08) rotate(2deg);  opacity: 0.95; }
+  50%  { transform: scaleX(1.1) scaleY(0.95) rotate(-2deg); opacity: 1; }
+  75%  { transform: scaleX(0.95)scaleY(1.05) rotate(1deg);  opacity: 0.9; }
+  100% { transform: scaleX(1)   scaleY(1)    rotate(0deg);  opacity: 1; }
+}
+
+/* ─── Title ─── */
+#title {
+  font-family: 'Creepster', cursive, serif;
+  font-size: clamp(3rem, 10vw, 7rem);
+  color: var(--red);
+  text-shadow:
+    0 0 20px #ff000088,
+    0 0 60px #8b000044,
+    2px 2px 0 #000;
+  letter-spacing: 0.15em;
+  animation: title-pulse 3s ease-in-out infinite alternate;
+  user-select: none;
+}
+
+@keyframes title-pulse {
+  0%   { text-shadow: 0 0 20px #ff000088, 0 0 60px #8b000044, 2px 2px 0 #000; }
+  100% { text-shadow: 0 0 40px #ff0000bb, 0 0 100px #8b000066, 2px 2px 0 #000; }
+}
+
+/* ─── Subtitle ─── */
+#subtitle {
+  font-family: 'IM Fell English', serif;
+  font-style: italic;
+  color: #9a7070;
+  font-size: clamp(0.9rem, 2.5vw, 1.2rem);
+  letter-spacing: 0.05em;
+  opacity: 0;
+  animation: fade-in 2s 1.5s ease forwards;
+}
+
+@keyframes fade-in {
+  to { opacity: 1; }
+}
+
+/* ─── Typewriter ─── */
+#typewriter-box {
+  max-width: 560px;
+  text-align: center;
+  min-height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#typewriter {
+  font-family: 'IM Fell English', serif;
+  color: #c0a0a0;
+  font-size: clamp(0.85rem, 2vw, 1.05rem);
+  line-height: 1.8;
+  opacity: 0;
+  animation: fade-in 1s 3s ease forwards;
+}
+
+#typewriter::after {
+  content: '|';
+  animation: caret 0.7s step-end infinite;
+  color: var(--red);
+}
+
+@keyframes caret {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+/* ─── Door button ─── */
+#door-btn {
+  font-family: 'Creepster', cursive;
+  font-size: 1.4rem;
+  letter-spacing: 0.1em;
+  color: #c8a0a0;
+  background: transparent;
+  border: 1px solid #5a1a1a;
+  padding: 12px 36px;
+  cursor: none;
+  position: relative;
+  overflow: hidden;
+  transition: color 0.3s, border-color 0.3s;
+}
+
+#door-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--red);
+  transform: translateX(-100%);
+  transition: transform 0.4s ease;
+  z-index: -1;
+}
+
+#door-btn:hover {
+  color: #fff;
+  border-color: var(--red);
+}
+
+#door-btn:hover::before {
+  transform: translateX(0);
+}
+
+#door-btn.hidden {
+  display: none;
+}
+
+/* ─── Screamer ─── */
+#screamer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: screamer-flash 0.15s steps(1) infinite;
+}
+
+#screamer.hidden {
+  display: none;
+}
+
+@keyframes screamer-flash {
+  0%   { background: #fff; }
+  50%  { background: #ff0000; }
+}
+
+#screamer-face {
+  width: min(60vw, 400px);
+  aspect-ratio: 3/4;
+  background: radial-gradient(ellipse at 50% 40%, #3a2a1a, #0a0505);
+  border-radius: 40% 40% 50% 50%;
+  position: relative;
+  border: 4px solid #1a0a0a;
+  box-shadow: 0 0 80px 40px #ff000066;
+  animation: face-shake 0.1s linear infinite;
+}
+
+@keyframes face-shake {
+  0%   { transform: translate(0,0)   rotate(0deg); }
+  25%  { transform: translate(-4px,3px) rotate(-1deg); }
+  50%  { transform: translate(3px,-2px) rotate(1deg); }
+  75%  { transform: translate(-2px,4px) rotate(-0.5deg); }
+  100% { transform: translate(4px,-3px) rotate(0.5deg); }
+}
+
+.eye-socket {
+  position: absolute;
+  width: 22%;
+  aspect-ratio: 1;
+  background: #000;
+  border-radius: 50%;
+  top: 28%;
+}
+.left-socket  { left: 22%; }
+.right-socket { right: 22%; }
+
+.eye-ball {
+  width: 60%;
+  aspect-ratio: 1;
+  background: radial-gradient(circle at 35% 35%, #fff 15%, #cc0000 40%, #000 70%);
+  border-radius: 50%;
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  animation: crazy-eyes 0.08s linear infinite;
+}
+
+@keyframes crazy-eyes {
+  0%   { transform: translate(-50%, -50%) translate(0, 0); }
+  25%  { transform: translate(-50%, -50%) translate(3px, -2px); }
+  50%  { transform: translate(-50%, -50%) translate(-2px, 3px); }
+  75%  { transform: translate(-50%, -50%) translate(2px, 2px); }
+  100% { transform: translate(-50%, -50%) translate(-3px, -1px); }
+}
+
+.nose-hole {
+  position: absolute;
+  width: 10%;
+  height: 12%;
+  background: #000;
+  border-radius: 40%;
+  top: 52%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.mouth {
+  position: absolute;
+  bottom: 14%;
+  left: 10%;
+  right: 10%;
+  height: 20%;
+  background: #000;
+  border-radius: 0 0 60% 60% / 0 0 100% 100%;
+  overflow: hidden;
+}
+
+.teeth {
+  display: flex;
+  justify-content: space-around;
+  padding: 0 4px;
+}
+
+.teeth span {
+  display: block;
+  width: 12%;
+  height: 28px;
+  background: #e8e0cc;
+  border-radius: 0 0 4px 4px;
+  box-shadow: inset -2px 0 4px rgba(0,0,0,0.3);
+}
+
+/* ─── Whispers ─── */
+#whispers-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.whisper {
+  position: absolute;
+  font-family: 'IM Fell English', serif;
+  font-style: italic;
+  color: rgba(180, 80, 80, 0.7);
+  font-size: clamp(0.6rem, 1.5vw, 0.9rem);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: whisper-fade 4s ease-in-out forwards;
+  text-shadow: 0 0 8px #8b000066;
+}
+
+@keyframes whisper-fade {
+  0%   { opacity: 0; transform: translateY(0) scale(0.9); }
+  20%  { opacity: 0.8; transform: translateY(-6px) scale(1); }
+  80%  { opacity: 0.5; transform: translateY(-12px) scale(1); }
+  100% { opacity: 0; transform: translateY(-20px) scale(0.95); }
+}
