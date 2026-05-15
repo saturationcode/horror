@@ -54,7 +54,6 @@ function playScream() {
   const ctx = getAudio();
   const now = ctx.currentTime;
 
-  // White noise burst
   const buf = ctx.createBuffer(1, ctx.sampleRate * 0.8, ctx.sampleRate);
   const data = buf.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -78,7 +77,6 @@ function playScream() {
   gain.connect(ctx.destination);
   src.start(now);
 
-  // High pitch shriek
   const osc = ctx.createOscillator();
   const og = ctx.createGain();
   osc.type = 'sawtooth';
@@ -119,7 +117,6 @@ function playAmbient() {
   return src;
 }
 
-// ─── Custom cursor ─────────────────────────────────────────────────────────────
 const cursorDot = document.getElementById('cursor-dot');
 let mouseX = window.innerWidth / 2;
 let mouseY = window.innerHeight / 2;
@@ -131,7 +128,6 @@ document.addEventListener('mousemove', (e) => {
   cursorDot.style.top  = mouseY + 'px';
 });
 
-// ─── Fog canvas ────────────────────────────────────────────────────────────────
 const fogCanvas = document.getElementById('fog');
 const fogCtx = fogCanvas.getContext('2d');
 
@@ -175,7 +171,6 @@ function drawFog() {
 }
 drawFog();
 
-// ─── Blood drips ───────────────────────────────────────────────────────────────
 const bloodContainer = document.getElementById('blood-drips');
 for (let i = 0; i < 60; i++) {
   const d = document.createElement('div');
@@ -188,7 +183,6 @@ for (let i = 0; i < 60; i++) {
   bloodContainer.appendChild(d);
 }
 
-// ─── Typewriter ────────────────────────────────────────────────────────────────
 const messages = [
   'Ты слышишь это? Тихий шёпот из-за стены?',
   'Здесь кто-то был до тебя. Они не ушли.',
@@ -233,7 +227,6 @@ setTimeout(() => {
   typeWrite();
 }, 3200);
 
-// ─── Eyes in the dark ─────────────────────────────────────────────────────────
 const eyesContainer = document.getElementById('eyes-container');
 
 const whisperTexts = [
@@ -268,7 +261,6 @@ function spawnEyes() {
 
 setInterval(spawnEyes, 3500);
 
-// Make eyes follow cursor
 document.addEventListener('mousemove', () => {
   document.querySelectorAll('.eye-orb').forEach(orb => {
     const rect = orb.getBoundingClientRect();
@@ -282,7 +274,6 @@ document.addEventListener('mousemove', () => {
   });
 });
 
-// ─── Whispers ─────────────────────────────────────────────────────────────────
 const whispersLayer = document.getElementById('whispers-layer');
 
 function spawnWhisper() {
@@ -297,7 +288,6 @@ function spawnWhisper() {
 
 setInterval(spawnWhisper, 4500);
 
-// ─── Screen flicker ───────────────────────────────────────────────────────────
 const flickerOverlay = document.getElementById('flicker-overlay');
 
 function randomFlicker() {
@@ -311,7 +301,6 @@ function randomFlicker() {
 }
 setTimeout(randomFlicker, 5000);
 
-// ─── Door button ──────────────────────────────────────────────────────────────
 const doorBtn = document.getElementById('door-btn');
 
 setTimeout(() => {
@@ -331,7 +320,6 @@ doorBtn.addEventListener('click', () => {
   setTimeout(triggerScreamer, 2200);
 });
 
-// ─── Screamer ────────────────────────────────────────────────────────────────
 const screamer = document.getElementById('screamer');
 let screamerActive = false;
 
@@ -353,7 +341,6 @@ function triggerScreamer() {
   }, 2500);
 }
 
-// ─── Heartbeat loop ──────────────────────────────────────────────────────────
 let heartbeatInterval = null;
 
 function startHeartbeat() {
@@ -363,7 +350,6 @@ function startHeartbeat() {
   playAmbient();
 }
 
-// Start audio on first interaction
 let audioStarted = false;
 function initAudio() {
   if (audioStarted) return;
