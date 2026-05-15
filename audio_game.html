@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>.</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: #080808;
+      color: #b0b0b0;
+      font-family: 'Georgia', serif;
+      font-size: clamp(15px, 2vw, 19px);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #dim {
+      position: fixed; inset: 0;
+      background: #000;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 1;
+      transition: opacity 2.5s ease;
+    }
+
+    #stage {
+      position: fixed; inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 44px;
+      padding: 40px;
+      z-index: 2;
+      transition: opacity 0.6s ease;
+    }
+
+    #stage.out { opacity: 0; pointer-events: none; }
+
+    #text {
+      max-width: 540px;
+      text-align: center;
+      line-height: 1.72;
+      letter-spacing: 0.01em;
+      min-height: 2.4em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #sub {
+      font-size: 0.75em;
+      color: #3a3a3a;
+      font-style: italic;
+      letter-spacing: 0.04em;
+      min-height: 1.2em;
+      text-align: center;
+      opacity: 0;
+      transition: opacity 1.8s ease;
+    }
+    #sub.show { opacity: 1; }
+
+    #btns {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+      min-height: 56px;
+      width: min(640px, 92vw);
+    }
+
+    .btn {
+      font-family: inherit;
+      font-size: 0.86em;
+      color: #484848;
+      background: #0e0e0e;
+      border: 1px solid #1e1e1e;
+      padding: 10px 28px;
+      cursor: pointer;
+      letter-spacing: 0.07em;
+      outline: none;
+      transition: color 0.2s, border-color 0.2s, opacity 0.35s, transform 0.45s ease;
+    }
+    .btn:hover:not(:disabled) { color: #999; border-color: #3a3a3a; }
+    .btn:active:not(:disabled) { opacity: 0.7; }
+    .btn.gone { opacity: 0; pointer-events: none; }
+    .btn.dim-btn { color: #2a2a2a; border-color: #141414; }
+
+    #timer-track {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: 1px;
+      background: #0f0f0f;
+      z-index: 10;
+    }
+    #timer-fill {
+      height: 100%;
+      background: #2a2a2a;
+      width: 100%;
+      transform-origin: left;
+    }
+    #timer-fill.urgent { background: #4a1212; }
+
+    #feedback {
+      position: fixed;
+      top: 22px; left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.68em;
+      font-family: 'Courier New', monospace;
+      color: #2e2e2e;
+      letter-spacing: 0.12em;
+      opacity: 0;
+      transition: opacity 0.35s;
+      pointer-events: none;
+      z-index: 20;
+      white-space: nowrap;
+    }
+    #feedback.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <div id="dim"></div>
+  <div id="stage">
+    <div id="sub"></div>
+    <div id="text"></div>
+    <div id="btns"></div>
+  </div>
+  <div id="timer-track"><div id="timer-fill"></div></div>
+  <div id="feedback"></div>
+
+<script>
+'use strict';
+
+let ctx, master, droneGain, droneOsc;
+let hbLoop = null, hbMs = 1300, hbVol = 0.04;
+
+function initAudio() {
+  if (ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  master = ctx.createGain();
+  master.gain.value = 1;
+  master.connect(ctx.destination);
+  droneOsc = ctx.createOscillator();
+  const df = ctx.createBiquadFilter();
+  df.type = 'lowpass'; df.frequency.value = 180;
+  droneGain = ctx.createGain();
+  droneGain.gain.value = 0;
+  droneOsc.type = 'sine'; droneOsc.frequency.value = 54;
+  droneOsc.connect(df); df.connect(droneGain); droneGain.connect(master);
+  droneOsc.start();
+  const osc2 = ctx.createOscillator();
+  osc2.type = 'sine'; osc2.frequency.value = 82;
+  const g2 = ctx.createGain(); g2.gain.value = 0.35;
+  osc2.connect(g2); g2.connect(droneGain);
+  osc2.start();
+  startHB();
+}
+
+function rampDrone(target, t = 2.5) {
+  if (!droneGain) return;
+  droneGain.gain.linearRampToValueAtTime(target, ctx.currentTime + t);
+}
+
+function setHB(ms, vol) { hbMs = ms; hbVol = vol; }
+
+function startHB() {
+  clearTimeout(hbLoop);
+  thump(0); thump(0.3);
+  hbLoop = setTimeout(startHB, hbMs);
+}
+
+function thump(offset) {
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(75, now + offset);
+  o.frequency.exponentialRampToValueAtTime(38, now + offset + 0.22);
+  g.gain.setValueAtTime(0, now + offset);
+  g.gain.linearRampToValueAtTime(hbVol, now + offset + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.28);
+  o.connect(g); g.connect(master);
+  o.start(now + offset); o.stop(now + offset + 0.32);
+}
+
+function playError() {
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine'; o.frequency.value = 720;
+  g.gain.setValueAtTime(0.10, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+  o.connect(g); g.connect(master);
+  o.start(now); o.stop(now + 0.25);
+}
+
+function playScrape() {
+  if (!ctx) return;
+  const len = Math.floor(ctx.sampleRate * 0.55);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const f = ctx.createBiquadFilter();
+  f.type = 'bandpass'; f.frequency.value = 3200; f.Q.value = 7;
+  const g = ctx.createGain();
+  const now = ctx.currentTime;
+  g.gain.setValueAtTime(0.15, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+  src.connect(f); f.connect(g); g.connect(master);
+  src.start();
+}
+
+function goSilent(t = 0.7) {
+  if (!master) return;
+  clearTimeout(hbLoop);
+  master.gain.linearRampToValueAtTime(0, ctx.currentTime + t);
+}
+
+const stageEl   = document.getElementById('stage');
+const textEl    = document.getElementById('text');
+const subEl     = document.getElementById('sub');
+const btnsEl    = document.getElementById('btns');
+const timerFill = document.getElementById('timer-fill');
+const fbEl      = document.getElementById('feedback');
+const dimEl     = document.getElementById('dim');
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let timerRaf = null, timerOn = false;
+let driftIv = null;
+let clicks = [], idleT = null;
+
+function setText(s) { textEl.textContent = s; }
+
+function setSub(s, delay = 0) {
+  subEl.classList.remove('show');
+  subEl.textContent = '';
+  if (!s) return;
+  setTimeout(() => { subEl.textContent = s; void subEl.offsetWidth; subEl.classList.add('show'); }, delay);
+}
+
+function clearBtns() { btnsEl.innerHTML = ''; stopDrift(); }
+
+function makeBtn(label, fn, extra = '') {
+  const b = document.createElement('button');
+  b.className = 'btn' + (extra ? ' ' + extra : '');
+  b.textContent = label;
+  b.addEventListener('click', () => { trackClick(); fn(b); });
+  btnsEl.appendChild(b);
+  return b;
+}
+
+function feedback(msg, ms = 2600) {
+  fbEl.textContent = msg;
+  fbEl.classList.add('show');
+  setTimeout(() => fbEl.classList.remove('show'), ms);
+}
+
+function setDim(v) { dimEl.style.opacity = v; }
+
+async function go(fn) {
+  stageEl.classList.add('out');
+  await sleep(680);
+  stopTimer(); clearBtns();
+  subEl.classList.remove('show'); subEl.textContent = '';
+  await fn();
+  stageEl.classList.remove('out');
+}
+
+function stopTimer() {
+  if (timerRaf) cancelAnimationFrame(timerRaf);
+  timerRaf = null; timerOn = false;
+  timerFill.style.transition = 'none';
+  timerFill.style.transform = 'scaleX(1)';
+  timerFill.classList.remove('urgent');
+}
+
+function startTimer(secs, onEnd) {
+  stopTimer();
+  timerOn = true;
+  timerFill.classList.remove('urgent');
+  timerFill.style.transition = 'none';
+  timerFill.style.transform = 'scaleX(1)';
+  void timerFill.offsetWidth;
+  timerFill.style.transition = `transform ${secs}s linear`;
+  timerFill.style.transform = 'scaleX(0)';
+  setTimeout(() => { if (timerOn) timerFill.classList.add('urgent'); }, secs * 620);
+  const end = Date.now() + secs * 1000;
+  const tick = () => {
+    if (!timerOn) return;
+    if (Date.now() >= end) { timerOn = false; onEnd(); return; }
+    timerRaf = requestAnimationFrame(tick);
+  };
+  timerRaf = requestAnimationFrame(tick);
+}
+
+function armIdle() {
+  clearTimeout(idleT);
+  idleT = setTimeout(() => { if (!timerOn) feedback('Ты тормозишь.'); }, 8500);
+}
+
+function trackClick() {
+  const now = Date.now();
+  clicks = clicks.filter(t => now - t < 2200);
+  clicks.push(now);
+  armIdle();
+  if (clicks.length >= 5) { clicks = []; feedback('Не думай. Выбирай.'); }
+}
+
+function startDrift(speed = 800) {
+  stopDrift();
+  driftIv = setInterval(() => {
+    document.querySelectorAll('.btn:not(.gone)').forEach(b => {
+      if (Math.random() < 0.4) {
+        const x = (Math.random() - 0.5) * 70;
+        const y = (Math.random() - 0.5) * 36;
+        b.style.transform = `translate(${x}px, ${y}px)`;
+        b.style.transition = `transform ${speed}ms ease`;
+      }
+    });
+  }, speed);
+}
+
+function stopDrift() { clearInterval(driftIv); driftIv = null; }
+
+async function p0() {
+  setText('Начать?');
+  clearBtns();
+  const yes = makeBtn('Да', () => {
+    initAudio(); rampDrone(0.022, 2.5); setHB(1350, 0.045); p1(0);
+  });
+  makeBtn('Нет', (b) => {
+    b.classList.add('gone'); yes.classList.add('gone');
+    setTimeout(async () => {
+      clearBtns(); initAudio();
+      await go(() => { setText('Ты уже здесь.'); });
+      await sleep(2600);
+      rampDrone(0.022, 2.5); setHB(1350, 0.045); p1(0);
+    }, 380);
+  });
+  armIdle();
+}
+
+const SLOW = [
+  { q: 'Ты готов принять неправильное решение?', opts: ['Да','Нет','Не знаю'] },
+  { q: 'Если ты ошибёшься — продолжишь?', opts: ['Да','Нет'] },
+  { q: 'Ты доверяешь тому, что видишь?', opts: ['Да','Нет','Не уверен'] },
+];
+
+async function p1(i) {
+  if (i >= SLOW.length) { p2(0); return; }
+  const { q, opts } = SLOW[i];
+  await go(() => {
+    setText(q);
+    let done = false;
+    const adv = () => { if (done) return; done = true; stopTimer(); setTimeout(() => p1(i+1), 180); };
+    opts.forEach(o => makeBtn(o, adv));
+    setTimeout(() => startTimer(10, () => {
+      if (!done) { done = true; feedback('Слишком медленно.'); playError(); setTimeout(() => p1(i+1), 1500); }
+    }), 280);
+  });
+  rampDrone(0.025 + i*0.01, 3);
+  setHB(1280 - i*60, 0.06 + i*0.018);
+  setSub(['','Подумай.','Быстрее.'][i], 1400);
+  armIdle();
+}
+
+const MED = [
+  { q: 'Ты сделал бы это снова?', opts: ['Да','Нет','Зависит'] },
+  { q: 'Ты уверен, что думаешь правильно?', opts: ['Да','Нет'] },
+  { q: 'Ты контролируешь свои решения?', opts: ['Да','Нет','Иногда'] },
+];
+
+async function p2(i) {
+  if (i >= MED.length) { p3(0); return; }
+  const { q, opts } = MED[i];
+  await go(() => {
+    setText(q);
+    if (Math.random() < 0.45) setTimeout(playScrape, 900);
+    let done = false;
+    const adv = () => { if (done) return; done=true; stopTimer(); stopDrift(); setTimeout(() => p2(i+1), 150); };
+    const btns = opts.map(o => makeBtn(o, adv));
+    if (btns.length > 1) {
+      setTimeout(() => {
+        if (!done) { const a=btns[0],b=btns[btns.length-1],t=a.textContent; a.textContent=b.textContent; b.textContent=t; }
+      }, 3200);
+    }
+    setTimeout(() => { if (!done) startDrift(700); }, 1200);
+    setTimeout(() => startTimer(5, () => {
+      if (!done) { done=true; stopDrift(); playError(); feedback('Слишком медленно.'); setTimeout(() => p2(i+1), 1500); }
+    }), 250);
+  });
+  setDim(0.05 + i*0.04);
+  rampDrone(0.045 + i*0.014, 2);
+  setHB(1100 - i*70, 0.12 + i*0.025);
+  setSub(['Подумай хорошо.','Не торопись.','Решай.'][i], 1200);
+  armIdle();
+}
+
+const CHAOS_Q = ['Выбери.','Одно из них верно.','Осталось мало времени.'];
+const CHAOS_L = ['Да','Нет','Дальше','Стоп','Ещё','Назад','Да','Нет','Дальше','Продолжить','·'];
+const CHAOS_S = [3, 2.5, 2];
+
+async function p3(i) {
+  if (i >= CHAOS_Q.length) { p4(); return; }
+  await go(() => {
+    setText(CHAOS_Q[i]);
+    if (Math.random() < 0.55) playScrape();
+    const count = 7 + i;
+    const correctIdx = Math.floor(Math.random() * 3);
+    let done = false;
+    CHAOS_L.slice(0, count).forEach((label, idx) => {
+      const ok = idx === correctIdx;
+      makeBtn(label, (b) => {
+        if (done) return;
+        if (ok) { done=true; stopTimer(); stopDrift(); setTimeout(() => p3(i+1), 120); }
+        else { playError(); b.classList.add('gone'); feedback('Нет.'); }
+      });
+    });
+    startDrift(440 - i*60);
+    setTimeout(() => startTimer(CHAOS_S[i], () => {
+      if (!done) { done=true; stopDrift(); playError(); feedback('Слишком медленно.'); setTimeout(() => p3(i), 1500); }
+    }), 200);
+  });
+  setDim(0.14 + i*0.06);
+  rampDrone(0.08 + i*0.018, 1.5);
+  setHB(920 - i*90, 0.28 + i*0.06);
+  armIdle();
+}
+
+async function p4() {
+  await go(() => {
+    setText('Ты хочешь остановиться?');
+    if (Math.random() < 0.7) playScrape();
+    const pool = ['Да','Да','Да','Нет','Да','Продолжить','Ошибка','Да','Нет','Да','Нет','Да'];
+    let done = false;
+    pool.forEach(label => {
+      const ok = label === 'Продолжить';
+      makeBtn(label, (b) => {
+        if (done) return;
+        if (ok) { done=true; stopDrift(); stopTimer(); p5(); }
+        else { playError(); b.classList.add('gone'); feedback(label==='Да'?'Не то.':label==='Ошибка'?'·':'Нет.'); }
+      });
+    });
+    startDrift(300);
+    setSub('Найди нужную.', 600);
+    setTimeout(() => { if (!done) { done=true; stopDrift(); stopTimer(); p5(); } }, 22000);
+  });
+  setDim(0.28);
+  rampDrone(0.14, 1);
+  setHB(660, 0.52);
+  armIdle();
+}
+
+async function p5() {
+  stopDrift(); stopTimer();
+  goSilent(0.55);
+  await go(() => { setText(''); clearBtns(); subEl.classList.remove('show'); subEl.textContent=''; setDim(0); });
+  await sleep(3200);
+  setText('Ты ждал контроля.');
+  await sleep(4500);
+  await go(() => { setText('Но всё время просто реагировал.'); clearBtns(); });
+  await sleep(6000);
+  await go(() => { setText(''); });
+}
+
+document.addEventListener('DOMContentLoaded', () => { p0(); armIdle(); });
+</script>
+</body>
+</html>
