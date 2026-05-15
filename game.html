@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>—</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg:   #0d0d0d;
+      --text: #c8c8c8;
+      --dim:  #555;
+      --dead: #2a2a2a;
+      --btn:  #1a1a1a;
+      --btn-border: #333;
+      --btn-hover:  #242424;
+      --danger: #7a2020;
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Georgia', 'Times New Roman', serif;
+      font-size: clamp(15px, 2vw, 19px);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 48px;
+      padding: 40px;
+      opacity: 1;
+      transition: opacity 0.7s ease;
+    }
+
+    #stage.out { opacity: 0; pointer-events: none; }
+
+    #question {
+      max-width: 560px;
+      text-align: center;
+      line-height: 1.75;
+      letter-spacing: 0.01em;
+      min-height: 3em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #subtext {
+      max-width: 500px;
+      text-align: center;
+      font-size: 0.78em;
+      color: var(--dim);
+      font-style: italic;
+      letter-spacing: 0.03em;
+      min-height: 1.4em;
+      opacity: 0;
+      transition: opacity 1.5s ease;
+    }
+
+    #subtext.show { opacity: 1; }
+
+    #buttons {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
+      min-height: 52px;
+      align-items: center;
+      position: relative;
+    }
+
+    .btn {
+      font-family: inherit;
+      font-size: 0.88em;
+      color: var(--dim);
+      background: var(--btn);
+      border: 1px solid var(--btn-border);
+      padding: 11px 32px;
+      cursor: pointer;
+      letter-spacing: 0.08em;
+      transition: color 0.25s, border-color 0.25s, background 0.25s, opacity 0.4s, transform 0.15s;
+      outline: none;
+      position: relative;
+    }
+
+    .btn:hover:not(:disabled) {
+      color: var(--text);
+      border-color: #555;
+      background: var(--btn-hover);
+    }
+
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+
+    .btn:disabled {
+      opacity: 0.18;
+      cursor: default;
+      pointer-events: none;
+    }
+
+    .btn.vanish {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+    }
+
+    .btn.danger {
+      color: #884444;
+      border-color: #3a1a1a;
+    }
+
+    #timer-wrap {
+      width: min(400px, 80vw);
+      height: 1px;
+      background: #1e1e1e;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 0.6s;
+    }
+
+    #timer-wrap.show { opacity: 1; }
+
+    #timer-bar {
+      height: 100%;
+      background: #444;
+      width: 100%;
+      transform-origin: left;
+      transition: transform linear, background 0.5s;
+    }
+
+    #timer-bar.urgent { background: var(--danger); }
+
+    #progress {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.62em;
+      color: #2e2e2e;
+      letter-spacing: 0.12em;
+      font-family: 'Courier New', monospace;
+      transition: color 1s;
+    }
+
+    #feedback {
+      position: fixed;
+      top: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.72em;
+      color: #444;
+      letter-spacing: 0.1em;
+      font-family: 'Courier New', monospace;
+      opacity: 0;
+      transition: opacity 0.4s;
+      pointer-events: none;
+    }
+
+    #feedback.show { opacity: 1; }
+
+    #idle-msg {
+      position: fixed;
+      bottom: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.72em;
+      color: #333;
+      letter-spacing: 0.1em;
+      font-family: 'Courier New', monospace;
+      opacity: 0;
+      transition: opacity 1.2s;
+      pointer-events: none;
+    }
+
+    #idle-msg.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <div id="stage">
+    <div id="subtext"></div>
+    <div id="question"></div>
+    <div id="timer-wrap"><div id="timer-bar"></div></div>
+    <div id="buttons"></div>
+  </div>
+
+  <div id="progress"></div>
+  <div id="feedback"></div>
+  <div id="idle-msg"></div>
+
+<script>
+'use strict';
+
+const STORE_KEY = 'psych_game_v1';
+
+const defaults = {
+  step: 0, yesCount: 0, noCount: 0, dontKnow: 0,
+  reloads: 0, panicCount: 0, idleCount: 0,
+  started: false, finished: false,
+};
+
+let S = loadState();
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) return { ...defaults, ...JSON.parse(raw) };
+  } catch(_) {}
+  return { ...defaults };
+}
+
+function saveState() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch(_) {}
+}
+
+function resetState() { S = { ...defaults }; saveState(); }
+
+const stage      = document.getElementById('stage');
+const questionEl = document.getElementById('question');
+const subtextEl  = document.getElementById('subtext');
+const buttonsEl  = document.getElementById('buttons');
+const timerWrap  = document.getElementById('timer-wrap');
+const timerBar   = document.getElementById('timer-bar');
+const progressEl = document.getElementById('progress');
+const feedbackEl = document.getElementById('feedback');
+const idleMsgEl  = document.getElementById('idle-msg');
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let activeTimerRAF = null;
+let timerRunning   = false;
+let idleTimer      = null;
+let panicWindow    = [];
+
+function cancelTimer() {
+  if (activeTimerRAF) cancelAnimationFrame(activeTimerRAF);
+  activeTimerRAF = null;
+  timerRunning   = false;
+  timerWrap.classList.remove('show');
+  timerBar.style.transition = 'none';
+  timerBar.style.transform  = 'scaleX(1)';
+  timerBar.classList.remove('urgent');
+}
+
+function startTimer(seconds, onExpire) {
+  cancelTimer();
+  timerRunning = true;
+  timerWrap.classList.add('show');
+  timerBar.classList.remove('urgent');
+  timerBar.style.transition = 'none';
+  timerBar.style.transform  = 'scaleX(1)';
+  void timerBar.offsetWidth;
+  timerBar.style.transition = `transform ${seconds}s linear`;
+  timerBar.style.transform  = 'scaleX(0)';
+  setTimeout(() => { if (timerRunning) timerBar.classList.add('urgent'); },
+             seconds * 0.7 * 1000);
+  const end = Date.now() + seconds * 1000;
+  function tick() {
+    if (!timerRunning) return;
+    if (Date.now() >= end) { timerRunning = false; timerWrap.classList.remove('show'); onExpire(); return; }
+    activeTimerRAF = requestAnimationFrame(tick);
+  }
+  activeTimerRAF = requestAnimationFrame(tick);
+}
+
+async function transition(fn) {
+  stage.classList.add('out');
+  await sleep(750);
+  cancelTimer();
+  clearIdleTimer();
+  subtextEl.classList.remove('show');
+  subtextEl.textContent = '';
+  await fn();
+  stage.classList.remove('out');
+}
+
+function setQuestion(text) { questionEl.textContent = text; }
+function clearButtons()    { buttonsEl.innerHTML = ''; }
+
+function setSubtext(text) {
+  subtextEl.textContent = text;
+  void subtextEl.offsetWidth;
+  setTimeout(() => subtextEl.classList.add('show'), 80);
+}
+
+function makeBtn(label, onClick, cls) {
+  const b = document.createElement('button');
+  b.className = 'btn' + (cls ? ' ' + cls : '');
+  b.textContent = label;
+  b.addEventListener('click', () => { trackAction(); onClick(b); });
+  buttonsEl.appendChild(b);
+  return b;
+}
+
+function showFeedback(text, ms = 2800) {
+  feedbackEl.textContent = text;
+  feedbackEl.classList.add('show');
+  setTimeout(() => feedbackEl.classList.remove('show'), ms);
+}
+
+function setProgress(text) { progressEl.textContent = text; }
+
+function resetIdleTimer() {
+  clearIdleTimer();
+  idleMsgEl.classList.remove('show');
+  idleTimer = setTimeout(() => {
+    if (timerRunning) return;
+    S.idleCount++; saveState();
+    idleMsgEl.textContent = S.idleCount === 1 ? 'Ты завис.' : S.idleCount === 2 ? 'Снова.' : 'Всё равно здесь.';
+    idleMsgEl.classList.add('show');
+    setTimeout(() => idleMsgEl.classList.remove('show'), 3500);
+  }, 9000);
+}
+
+function clearIdleTimer() { clearTimeout(idleTimer); idleTimer = null; }
+
+function trackAction() {
+  const now = Date.now();
+  panicWindow = panicWindow.filter(t => now - t < 3000);
+  panicWindow.push(now);
+  if (panicWindow.length >= 4) {
+    panicWindow = [];
+    S.panicCount++; saveState();
+    showFeedback('Ты паникуешь.');
+  }
+  resetIdleTimer();
+}
+
+function dominantTendency() {
+  const m = Math.max(S.yesCount, S.noCount, S.dontKnow);
+  if (m === 0) return null;
+  if (S.yesCount === m) return 'yes';
+  if (S.noCount  === m) return 'no';
+  return 'dk';
+}
+
+function memoryEcho() {
+  const t = dominantTendency();
+  if (!t) return '';
+  const e = {
+    yes: ['Ты всегда говоришь да.', 'Уверенность — это тоже форма страха.', 'Интересно, ты действительно так думаешь?'],
+    no:  ['Ты часто говоришь нет.', 'Отказ не защищает.', 'Нет — это тоже выбор.'],
+    dk:  ['Ты снова не знаешь.', 'Неопределённость — привычка?', 'Ты всегда посередине.'],
+  };
+  const arr = e[t];
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+async function gotoStep(n) {
+  S.step = n; saveState();
+  setProgress('');
+  await transition(() => runStep(n));
+}
+
+const TOTAL = 14;
+
+async function step0() {
+  if (S.reloads > 0) {
+    setQuestion('Ты думал, станет легче?');
+    clearButtons();
+    makeBtn('Продолжить', () => gotoStep(S.step > 1 ? S.step : 1));
+    resetIdleTimer(); return;
+  }
+  if (S.started) { gotoStep(1); return; }
+  setQuestion('Ты хочешь продолжить?');
+  clearButtons();
+  const yes = makeBtn('Да', () => { S.started = true; saveState(); gotoStep(1); });
+  makeBtn('Нет', (b) => {
+    b.classList.add('vanish');
+    yes.classList.add('vanish');
+    setTimeout(async () => {
+      clearButtons();
+      await sleep(600);
+      await transition(() => {
+        setQuestion('Ты уже начал.');
+        clearButtons();
+        setTimeout(() => { S.started = true; saveState(); gotoStep(1); }, 3200);
+      });
+    }, 500);
+  });
+  resetIdleTimer();
+}
+
+async function step1() {
+  setProgress(`${S.step} / ${TOTAL}`);
+  setQuestion('Ты доверяешь своим решениям?');
+  clearButtons();
+  makeBtn('Да',       () => { S.yesCount++;  saveState(); gotoStep(2); });
+  makeBtn('Нет',      () => { S.noCount++;   saveState(); gotoStep(2); });
+  makeBtn('Не знаю',  () => { S.dontKnow++; saveState(); gotoStep(2); });
+  resetIdleTimer();
+}
+
+async function step2() {
+  setProgress(`${S.step} / ${TOTAL}`);
+  setQuestion('Ты когда-нибудь делал вид, что всё нормально?');
+  const echo = memoryEcho();
+  if (echo) setTimeout(() => setSubtext(echo), 1200);
+  clearButtons();
+  makeBtn('Да',       () => { S.yesCount++;  saveState(); gotoStep(3); });
+  makeBtn('Нет',      () => { S.noCount++;   saveState(); gotoStep(3); });
+  makeBtn('Не знаю',  () => { S.dontKnow++; saveState(); gotoStep(3); });
+  resetIdleTimer();
+}
+
+async function step3() {
+  setProgress(`${S.step} / ${TOTAL}`);
+  setQuestion('Если сейчас что-то пойдёт не так — ты справишься?');
+  clearButtons();
+  let done = false;
+  const pick = (v) => { if (done) return; done = true; cancelTimer(); v==='yes'?S.yesCount++:v==='no'?S.noCount++:S.dontKnow++; saveState(); gotoStep(4); };
+  makeBtn('Да',       () => pick('yes'));
+  makeBtn('Нет',      () => pick('no'));
+  makeBtn('Не знаю',  () => pick('dk'));
+  await sleep(400);
+  startTimer(14, () => { if (!done) { done=true; S.dontKnow++; saveState(); showFeedback('Время вышло.'); setTimeout(() => gotoStep(4), 1200); } });
+  resetIdleTimer();
+}
+
+async function step4() {
+  setProgress(`${S.step} / ${TOTAL}`);
+  const t = dominantTendency();
+  const q = t==='yes' ? 'Ты слишком часто соглашался.'
+           : t==='no'  ? 'Ты слишком часто отказывался.'
+           : t==='dk'  ? 'Ты опять не уверен.'
+           : 'Ты отвечал непоследовательно.';
+  setQuestion(q);
+  clearButtons();
+  makeBtn('Это не так',  () => { S.noCount++;  saveState(); gotoStep(5); });
+  makeBtn('Возможно',    () => { S.dontKnow++; saveState(); gotoStep(5); });
+  resetIdleTimer();
+}
+
+async function step5() {
+  setProgress(`${S.step} / ${TOTAL}`);
+  setQuestion('Ты бы сказал правду, если бы это было важно?');
+  setTimeout(() => setSubtext('Подумай хорошо.'), 1800);
+  clearButtons();
+  let done = false;
+  const pick = (v) => { if (done) return; done=true; cancelTimer(); v==='yes'?S.yesCount++:v==='no'?S.noCount++:S.dontKnow++; saveState(); gotoStep(6); };
+  const bY = makeBtn('Да',       () => pick('yes'));
+  const bN = makeBtn('Нет',      () => pick('no'));
+  const bD = makeBtn('Не знаю',  () => pick('dk'));
+  setTimeout(() => { if (!done) { const arr=[bY,bN,bD].filter(b=>buttonsEl.contains(b)).sort(()=>Math.random()-.5); arr.forEach(b=>buttonsEl.appendChild(b)); } }, 5000);
+  await sleep(400);
+  startTimer(11, () => { if (!done) { done=true; S.dontKnow++; saveState(); showFeedback('Слишком долго.'); setTimeout(()=>gotoStep(6),1200); } });
+  resetIdleTimer();
+}
+
+async function step6() {
+  setProgress(`${S.step} / ${TOTAL}`);
+  setQuestion('Ты уверен, что контролируешь это?');
+  clearButtons();
+  let done = false;
+  const pick = (v) => { if (done) return; done=true; cancelTimer(); v==='yes'?S.yesCount++:S.noCount++; saveState(); gotoStep(7); };
+  const bD = makeBtn('Не знаю', () => pick('dk'));
+  makeBtn('Да',  () => pick('yes'));
+  makeBtn('Нет', () => pick('no'));
+  setTimeout(() => { if (!done) bD.classList.add('vanish'); }, 3500);
+  await sleep(600);
+  startTimer(12, () => { if (!done) { done=true; S.noCount++; saveState(); showFeedback('.'); setTimeout(()=>gotoStep(7),900); } });
+  resetIdleTimer();
+}
+
+async function step7() {
+  setProgress(`${S.step} / ${TOTAL}`);
+  setQuestion('Ты сейчас один?');
+  clearButtons();
+  let done = false;
+  const pick = () => { if (done) return; done=true; cancelTimer(); saveState(); gotoStep(8); };
+  const bY = makeBtn('Да',  pick);
+  const bN = makeBtn('Нет', pick);
+  const swapAt = 9;
+  setTimeout(() => { if (!done) { const t=bY.textContent; bY.textContent=bN.textContent; bN.textContent=t; } }, (swapAt-1.5)*1000);
+  await sleep(500);
+  startTimer(swapAt, () => { if (!done) { done=true; saveState(); showFeedback('Ты медлишь.'); setTimeout(()=>gotoStep(8),1200); } });
+  resetIdleTimer();
+}
+
+async function step8() {
+  setProgress(`${S.step} / ${TOTAL}`);
+  setQuestion('Хочешь остановиться?');
+  setTimeout(() => setSubtext('Любой ответ ведёт дальше.'), 2000);
+  clearButtons();
+  const go = () => gotoStep(9);
+  makeBtn('Да',  go);
+  makeBtn('Нет', go);
+  await sleep(500);
+  startTimer(10, go);
+  resetIdleTimer();
+}
+
+async function step9() {
+  setProgress(`${S.step} / ${TOTAL}`);
+  setQuestion('Ты доверяешь себе?');
+  const t = dominantTendency();
+  const echo = t==='yes'?'Раньше ты говорил да. Посмотри, куда ты пришёл.':t==='no'?'Раньше ты говорил нет. Это не помогло.':t==='dk'?'Ты так и не решился ни на что определённое.':'';
+  if (echo) setTimeout(() => setSubtext(echo), 1500);
+  clearButtons();
+  let done = false;
+  const pick = (v) => { if (done) return; done=true; cancelTimer(); v==='yes'?S.yesCount++:S.noCount++; saveState(); gotoStep(10); };
+  const bY = makeBtn('Да',  () => pick('yes'));
+  const bN = makeBtn('Нет', () => pick('no'));
+  setTimeout(() => { if (!done) bY.classList.add('danger'); }, 2500);
+  setTimeout(() => { if (!done) bN.classList.add('danger'); }, 4000);
+  await sleep(500);
+  startTimer(8, () => { if (!done) { done=true; S.dontKnow++; saveState(); setTimeout(()=>gotoStep(10),800); } });
+  resetIdleTimer();
+}
+
+async function step10() {
+  setProgress(`${S.step} / ${TOTAL}`);
+  setQuestion('Последний шанс выйти.');
+  clearButtons();
+  const bOut = makeBtn('Выйти', () => {
+    clearButtons();
+    setSubtext('Ты не можешь.');
+    setTimeout(() => gotoStep(11), 2500);
+  });
+  setTimeout(() => {
+    if (buttonsEl.contains(bOut)) {
+      bOut.classList.add('vanish');
+      setTimeout(() => { makeBtn('Дальше', () => gotoStep(11)); setTimeout(() => gotoStep(11), 6000); }, 600);
+    }
+  }, 3000);
+  resetIdleTimer();
+}
+
+async function step11() {
+  setProgress(`${S.step} / ${TOTAL}`);
+  setQuestion('Ты думал, что выбираешь.');
+  clearButtons();
+  await sleep(3200);
+  await transition(() => { setQuestion('Но ты просто проходил дальше.'); clearButtons(); });
+  await sleep(3500);
+  gotoStep(12);
+}
+
+async function step12() {
+  setProgress('');
+  setQuestion(''); clearButtons();
+  await sleep(2000);
+  await transition(() => { setQuestion('.'); });
+  await sleep(1800);
+  await transition(() => {
+    setQuestion('Ты хотел что-то доказать?');
+    setTimeout(() => makeBtn('Нет', () => gotoStep(13)), 1500);
+  });
+  resetIdleTimer();
+}
+
+async function step13() {
+  setProgress(''); setQuestion(''); clearButtons();
+  S.finished = true; saveState();
+  await sleep(1500);
+  await transition(() => { setQuestion('Обнови страницу.'); });
+}
+
+async function step14() {
+  setProgress(''); setQuestion('Мы начнём снова.'); clearButtons();
+  await sleep(4000);
+  await transition(() => {
+    setQuestion('');
+    setTimeout(() => { resetState(); S.reloads++; S.step = 0; saveState(); location.reload(); }, 1500);
+  });
+}
+
+async function runStep(n) {
+  resetIdleTimer();
+  const steps = [step0,step1,step2,step3,step4,step5,step6,step7,step8,step9,step10,step11,step12,step13,step14];
+  (steps[n] || step0)();
+}
+
+if (S.started && !S.finished && S.step > 0) { S.reloads++; S.step = Math.max(1, S.step - 1); saveState(); }
+if (S.finished) { S.reloads++; saveState(); }
+
+document.addEventListener('DOMContentLoaded', async () => {
+  await sleep(400);
+  if (S.finished) {
+    runStep(14);
+  } else if (S.reloads > 0 && S.step > 0) {
+    await transition(() => {
+      setQuestion('Ты думал, станет легче?');
+      clearButtons();
+      setTimeout(() => { makeBtn('Продолжить', () => gotoStep(S.step)); }, 1800);
+    });
+  } else {
+    runStep(S.step);
+  }
+});
+</script>
+</body>
+</html>
